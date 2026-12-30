@@ -1,0 +1,13 @@
+{
+  "title": "Space Rangers HD",
+  "year": 2013,
+  "genre": "Space RPG",
+  "engine": "Space Rangers HD · Free Pascal",
+  "launcher": "./",
+  "game_files": "Space Rangers HD installation folder",
+  "screenshot": "space-rangers.webp",
+  "screenshot_alt": "A Gaal talking to the ranger",
+  "social_title": "Space Rangers HD in your browser",
+  "description": "Play Space Rangers HD: A War Apart in your browser using your original game files and the Free Pascal port.",
+  "image_alt": "A Gaal talking to the ranger in Space Rangers HD beside the Portarium logo."
+}

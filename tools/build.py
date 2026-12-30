@@ -2,6 +2,8 @@
 """Build Space Rangers HD for desktop, mobile, Switch, or the browser."""
 
 import argparse
+import datetime
+import hashlib
 import os
 import plistlib
 import shlex
@@ -41,6 +43,9 @@ def build_macos(config: BuildConfig, rebuild: bool) -> Path:
         f"-DCMAKE_OSX_DEPLOYMENT_TARGET={MACOS_MIN_VERSION}",
         f"-DCMAKE_C_COMPILER={clang}",
         "-DCMAKE_C_FLAGS_RELEASE=-O2 -DNDEBUG -g",
+        # Prefer Homebrew headers to stale copies in third-party frameworks
+        # (Mono ships libpng 1.4 headers); FPC links Homebrew's libraries.
+        "-DCMAKE_FIND_FRAMEWORK=LAST",
         rebuild=rebuild,
     )
     paszlib = build_paszlib(work, compiler, compiler_flags, rebuild, "-Aclang-llvm-darwin")
@@ -160,8 +165,47 @@ def build_wasm(config: BuildConfig, rebuild: bool) -> Path:
         ROOT / "source/Rangers.dpr",
     ], rebuild, binary / "ppas.sh")  # fmt: skip
     link_wasm(config, native, (emcc, toolchain / "clang", toolchain / "wasm-ld"), emxx, rebuild)
-    copy_if_changed(ROOT / "platform/wasm/index.html", binary / "index.html")
+    install_web_shell(binary)
     return config.artifact
+
+
+def install_web_shell(binary: Path) -> None:
+    """Copy the launcher, PWA files and service worker next to the engine.
+
+    The build id ties the launcher's engine URLs and the service worker's cache
+    to this engine, so a published page never pairs files from two builds.
+    """
+    web = ROOT / "platform/wasm"
+    files = ["manifest.webmanifest", *(f"icons/{p.name}" for p in sorted((web / "icons").iterdir()))]
+    for name in files:
+        (binary / name).parent.mkdir(parents=True, exist_ok=True)
+        copy_if_changed(web / name, binary / name)
+    engine = hashlib.sha256()
+    for name in ("srhd-fpc.js", "srhd-fpc.wasm"):
+        engine.update((binary / name).read_bytes())
+    build_id = engine.hexdigest()[:12]
+    try:
+        commit = output("git", "-C", str(ROOT), "rev-parse", "--short=12", "HEAD")
+    except (OSError, subprocess.CalledProcessError):
+        commit = "unknown"
+    stamps = {
+        "@BUILD_ID@": build_id,
+        "@BUILD_GIT@": os.environ.get("BUILD_GIT", commit),
+        "@BUILD_DATE@": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"),
+    }
+    page = (web / "index.html").read_text()
+    for key, value in stamps.items():
+        page = page.replace(key, value)
+    cache = hashlib.sha256(page.encode())
+    for name in files:
+        cache.update((web / name).read_bytes())
+    worker = (web / "sw.js").read_text().replace("@BUILD_ID@", build_id)
+    cache.update(worker.encode())
+    worker = worker.replace("@CACHE_ID@", build_id + "-" + cache.hexdigest()[:8])
+    for name, text in (("index.html", page), ("sw.js", worker)):
+        target = binary / name
+        if not target.is_file() or target.read_text() != text:
+            target.write_text(text)
 
 
 def link_wasm(

@@ -96,9 +96,29 @@ handling.
 ./tools/run.py --target=wasm --release --game-dir=/path/to/game
 ```
 
-Open `http://127.0.0.1:8788/` and select **Start game**. The server streams the
+The equivalent Make targets are `make web` and
+`make web-serve GAME_DIR=/path/to/game PORT=8788`. On Ubuntu CI,
+`bash tools/install-web-deps.sh` installs the system packages before SDK setup.
+Use `make web-test` to run the Python tests and `make web-dist` to stage the
+public files in `out/dist/web/`. This step uses Node.js 24, npm and the
+`main` branch of [web-launcher](https://github.com/portarium/web-launcher).
+Set `LAUNCHER_DIR` to use a local checkout with dependencies installed.
+The Portarium workflow adds social metadata,
+the preview and `build.json`. Run `make web-clean` to remove the release build
+and distribution while keeping the FPC and Emscripten caches.
+
+Open `http://127.0.0.1:8788/` and select **Play**. The server streams the
 original game assets and supplies the isolation headers needed for shared memory.
 Saves are stored in this browser. Use `--port` to select a different server port.
+
+To test the Pages version, serve `out/dist/web/` with
+`python3 -m http.server 8197 --bind 127.0.0.1 --directory out/dist/web`.
+Use `node web/smoke.mjs` with Chrome installed to check the offline launcher.
+Set `GAME_DIR` to test the full import and engine startup in a disposable profile.
+The local streaming server keeps the standalone shell in
+`.local/wasm/release/bin/`. On Pages the Portarium launcher imports
+the game folder into browser storage when no server streams it. On a host that
+cannot send COOP/COEP headers, such as GitHub Pages, `sw.js` adds them over HTTPS.
 
 ## Android
 

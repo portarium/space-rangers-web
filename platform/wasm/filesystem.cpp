@@ -1,6 +1,7 @@
 // Mount original package assets and persistent browser saves.
 // FetchFS and OPFS block only the application's pthread; the browser UI stays
 // on the main thread. No package conversion or game data embedding is needed.
+// Game files come from the page's server or from a copy in OPFS.
 #include "fpc_wasi.h"
 #include <emscripten.h>
 #include <emscripten/wasmfs.h>
@@ -21,7 +22,19 @@ void mount(const char *path, backend_t backend) {
     if (!backend || wasmfs_create_directory(path, 0777, backend))
         throw std::runtime_error(std::string("Cannot mount ") + path);
 }
+// The launcher either serves the installation next to the page (tools/serve.py)
+// or copies it into the origin private file system, which also holds the saves.
+// In the second case the game directory is a folder under /user, chosen with
+// --game-dir, and no asset manifest exists.
+bool game_files_in_opfs() {
+    return MAIN_THREAD_EM_ASM_INT({ return Module['srhdGameFiles'] === 'opfs' ? 1 : 0; }) != 0;
+}
+
 void initialize_filesystem() {
+    if (game_files_in_opfs()) {
+        mount("/user", wasmfs_create_opfs_backend());
+        return;
+    }
     char *raw = static_cast<char *>(MAIN_THREAD_EM_ASM_PTR(
         { return stringToNewUTF8(new URL('assets', document.baseURI).href); }));
     std::string base(raw);

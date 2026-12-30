@@ -9,12 +9,20 @@ from urllib.parse import unquote, urlsplit
 
 
 def serve(build: Path, game: Path, port: int) -> None:
+    mimetypes.add_type("application/wasm", ".wasm")
+    mimetypes.add_type("application/manifest+json", ".webmanifest")
     build = build.resolve()
     game = game.resolve()
     if not (build / "srhd-fpc.wasm").is_file():
         raise FileNotFoundError(
             "Build the browser target with ./tools/build.py --target=wasm first."
         )
+    # The launcher, its PWA files and service worker, and the engine.
+    shell = {
+        "/" + path.relative_to(build).as_posix()
+        for path in build.rglob("*")
+        if path.is_file() and path.suffix in (".html", ".js", ".wasm", ".webmanifest", ".svg", ".png")
+    }
     # This is an index, not an extracted/repacked copy of any game resource.
     # The workspace's DATA directory may link to the original asset install.
     # Follow those links without copying packages, and stop directory cycles.
@@ -51,7 +59,7 @@ def serve(build: Path, game: Path, port: int) -> None:
                 data = manifest
             elif path.startswith("/assets/"):
                 source = assets.get(path[len("/assets/") :])
-            elif path in ("/", "/index.html", "/srhd-fpc.js", "/srhd-fpc.wasm"):
+            elif path == "/" or path in shell:
                 source = build / ("index.html" if path == "/" else path[1:])
             if data is None and (source is None or not source.is_file()):
                 self.send_error(404)
